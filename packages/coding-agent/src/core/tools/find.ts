@@ -77,11 +77,13 @@ function formatFindCall(
 	return text;
 }
 
+interface RenderableFindResult {
+	content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+	details: FindToolDetails | undefined;
+}
+
 function formatFindMinimalResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: FindToolDetails;
-	},
+	result: RenderableFindResult,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
 ): string {
@@ -98,10 +100,7 @@ function formatFindMinimalResult(
 }
 
 function formatFindResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: FindToolDetails;
-	},
+	result: RenderableFindResult,
 	options: ToolRenderResultOptions,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
@@ -381,10 +380,10 @@ export function createFindToolDefinition(
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			if (context.minimal && !context.isError) {
-				text.setText(formatFindMinimalResult(result as any, theme, context.showImages));
+				text.setText(formatFindMinimalResult(result, theme, context.showImages));
 				return text;
 			}
-			text.setText(formatFindResult(result as any, options, theme, context.showImages));
+			text.setText(formatFindResult(result, options, theme, context.showImages));
 			return text;
 		},
 	};

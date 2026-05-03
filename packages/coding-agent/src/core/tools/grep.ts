@@ -85,11 +85,13 @@ function formatGrepCall(
 	return text;
 }
 
+interface RenderableGrepResult {
+	content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+	details: GrepToolDetails | undefined;
+}
+
 function formatGrepMinimalResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: GrepToolDetails;
-	},
+	result: RenderableGrepResult,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
 ): string {
@@ -106,10 +108,7 @@ function formatGrepMinimalResult(
 }
 
 function formatGrepResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: GrepToolDetails;
-	},
+	result: RenderableGrepResult,
 	options: ToolRenderResultOptions,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
@@ -395,10 +394,10 @@ export function createGrepToolDefinition(
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			if (context.minimal && !context.isError) {
-				text.setText(formatGrepMinimalResult(result as any, theme, context.showImages));
+				text.setText(formatGrepMinimalResult(result, theme, context.showImages));
 				return text;
 			}
-			text.setText(formatGrepResult(result as any, options, theme, context.showImages));
+			text.setText(formatGrepResult(result, options, theme, context.showImages));
 			return text;
 		},
 	};

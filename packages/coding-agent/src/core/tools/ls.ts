@@ -64,11 +64,13 @@ function formatLsCall(
 	return text;
 }
 
+interface RenderableLsResult {
+	content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+	details: LsToolDetails | undefined;
+}
+
 function formatLsMinimalResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: LsToolDetails;
-	},
+	result: RenderableLsResult,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
 ): string {
@@ -85,10 +87,7 @@ function formatLsMinimalResult(
 }
 
 function formatLsResult(
-	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-		details?: LsToolDetails;
-	},
+	result: RenderableLsResult,
 	options: ToolRenderResultOptions,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	showImages: boolean,
@@ -240,10 +239,10 @@ export function createLsToolDefinition(
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			if (context.minimal && !context.isError) {
-				text.setText(formatLsMinimalResult(result as any, theme, context.showImages));
+				text.setText(formatLsMinimalResult(result, theme, context.showImages));
 				return text;
 			}
-			text.setText(formatLsResult(result as any, options, theme, context.showImages));
+			text.setText(formatLsResult(result, options, theme, context.showImages));
 			return text;
 		},
 	};
