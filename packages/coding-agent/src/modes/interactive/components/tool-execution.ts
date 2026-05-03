@@ -8,6 +8,7 @@ import { theme } from "../theme/theme.js";
 export interface ToolExecutionOptions {
 	showImages?: boolean;
 	imageWidthCells?: number;
+	minimalToolOutput?: boolean;
 }
 
 export class ToolExecutionComponent extends Container {
@@ -25,6 +26,7 @@ export class ToolExecutionComponent extends Container {
 	private expanded = false;
 	private showImages: boolean;
 	private imageWidthCells: number;
+	private minimalToolOutput: boolean;
 	private isPartial = true;
 	private toolDefinition?: ToolDefinition<any, any>;
 	private builtInToolDefinition?: ToolDefinition<any, any>;
@@ -57,6 +59,7 @@ export class ToolExecutionComponent extends Container {
 		this.builtInToolDefinition = createAllToolDefinitions(cwd)[toolName as ToolName];
 		this.showImages = options.showImages ?? true;
 		this.imageWidthCells = options.imageWidthCells ?? 60;
+		this.minimalToolOutput = options.minimalToolOutput ?? false;
 		this.ui = ui;
 		this.cwd = cwd;
 
@@ -112,6 +115,14 @@ export class ToolExecutionComponent extends Container {
 		return this.toolDefinition.renderShell ?? this.builtInToolDefinition.renderShell ?? "default";
 	}
 
+	private isMinimalOutputActive(): boolean {
+		return this.minimalToolOutput && !this.expanded;
+	}
+
+	private shouldRenderResultContent(): boolean {
+		return !this.isMinimalOutputActive() || this.result?.isError === true;
+	}
+
 	private getRenderContext(lastComponent: Component | undefined): ToolRenderContext {
 		return {
 			args: this.args,
@@ -127,6 +138,7 @@ export class ToolExecutionComponent extends Container {
 			argsComplete: this.argsComplete,
 			isPartial: this.isPartial,
 			expanded: this.expanded,
+			minimal: this.isMinimalOutputActive(),
 			showImages: this.showImages,
 			isError: this.result?.isError ?? false,
 		};
@@ -213,6 +225,11 @@ export class ToolExecutionComponent extends Container {
 		this.updateDisplay();
 	}
 
+	setMinimalToolOutput(minimal: boolean): void {
+		this.minimalToolOutput = minimal;
+		this.updateDisplay();
+	}
+
 	override invalidate(): void {
 		super.invalidate();
 		this.updateDisplay();
@@ -261,10 +278,12 @@ export class ToolExecutionComponent extends Container {
 			if (this.result) {
 				const resultRenderer = this.getResultRenderer();
 				if (!resultRenderer) {
-					const component = this.createResultFallback();
-					if (component) {
-						renderContainer.addChild(component);
-						hasContent = true;
+					if (this.shouldRenderResultContent()) {
+						const component = this.createResultFallback();
+						if (component) {
+							renderContainer.addChild(component);
+							hasContent = true;
+						}
 					}
 				} else {
 					try {
@@ -279,10 +298,12 @@ export class ToolExecutionComponent extends Container {
 						hasContent = true;
 					} catch {
 						this.resultRendererComponent = undefined;
-						const component = this.createResultFallback();
-						if (component) {
-							renderContainer.addChild(component);
-							hasContent = true;
+						if (this.shouldRenderResultContent()) {
+							const component = this.createResultFallback();
+							if (component) {
+								renderContainer.addChild(component);
+								hasContent = true;
+							}
 						}
 					}
 				}
@@ -302,7 +323,7 @@ export class ToolExecutionComponent extends Container {
 		}
 		this.imageSpacers = [];
 
-		if (this.result) {
+		if (this.result && this.shouldRenderResultContent()) {
 			const imageBlocks = this.result.content.filter((c) => c.type === "image");
 			const caps = getCapabilities();
 			for (let i = 0; i < imageBlocks.length; i++) {
@@ -344,7 +365,7 @@ export class ToolExecutionComponent extends Container {
 			text += `\n\n${content}`;
 		}
 		const output = this.getTextOutput();
-		if (output) {
+		if (output && (!this.isMinimalOutputActive() || this.result?.isError === true)) {
 			text += `\n${output}`;
 		}
 		return text;

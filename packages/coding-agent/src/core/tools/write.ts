@@ -133,6 +133,7 @@ function formatWriteCall(
 	options: ToolRenderResultOptions,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 	cache: WriteHighlightCache | undefined,
+	minimal: boolean,
 ): string {
 	const rawPath = str(args?.file_path ?? args?.path);
 	const fileContent = str(args?.content);
@@ -142,6 +143,11 @@ function formatWriteCall(
 
 	if (fileContent === null) {
 		text += `\n\n${theme.fg("error", "[invalid content arg - expected string]")}`;
+	} else if (minimal) {
+		const lineCount = fileContent ? fileContent.split("\n").length : 0;
+		if (lineCount > 0) {
+			text += theme.fg("muted", ` (${lineCount} line${lineCount === 1 ? "" : "s"})`);
+		}
 	} else if (fileContent) {
 		const lang = rawPath ? getLanguageFromPath(rawPath) : undefined;
 		const renderedLines = lang
@@ -258,11 +264,17 @@ export function createWriteToolDefinition(
 					{ expanded: context.expanded, isPartial: context.isPartial },
 					theme,
 					component.cache,
+					context.minimal,
 				),
 			);
 			return component;
 		},
 		renderResult(result, _options, theme, context) {
+			if (context.minimal && !context.isError) {
+				const component = (context.lastComponent as Container | undefined) ?? new Container();
+				component.clear();
+				return component;
+			}
 			const output = formatWriteResult({ ...result, isError: context.isError }, theme);
 			if (!output) {
 				const component = (context.lastComponent as Container | undefined) ?? new Container();

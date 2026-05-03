@@ -41,6 +41,7 @@ export interface GrepToolDetails {
 	truncation?: TruncationResult;
 	matchLimitReached?: number;
 	linesTruncated?: boolean;
+	matchCount?: number;
 }
 
 /**
@@ -82,6 +83,26 @@ function formatGrepCall(
 	if (glob) text += theme.fg("toolOutput", ` (${glob})`);
 	if (limit !== undefined) text += theme.fg("toolOutput", ` limit ${limit}`);
 	return text;
+}
+
+function formatGrepMinimalResult(
+	result: {
+		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		details?: GrepToolDetails;
+	},
+	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
+	showImages: boolean,
+): string {
+	const output = getTextOutput(result, showImages).trim();
+	if (!output) return "";
+	if (output === "No matches found") return theme.fg("muted", " → no matches");
+	const outputLines = output
+		.replace(/\n\n\[[\s\S]*\]$/, "")
+		.split("\n")
+		.filter(Boolean);
+	const fallbackCount = outputLines.filter((line) => /:\d+: /.test(line)).length || outputLines.length;
+	const count = result.details?.matchCount ?? fallbackCount;
+	return count > 0 ? theme.fg("muted", ` → ${count} match${count === 1 ? "" : "es"}`) : "";
 }
 
 function formatGrepResult(
@@ -333,7 +354,7 @@ export function createGrepToolDefinition(
 							// Apply byte truncation. There is no line limit here because the match limit already capped rows.
 							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
 							let output = truncation.content;
-							const details: GrepToolDetails = {};
+							const details: GrepToolDetails = { matchCount };
 							// Build actionable notices for truncation and match limits.
 							const notices: string[] = [];
 							if (matchLimitReached) {
@@ -373,6 +394,10 @@ export function createGrepToolDefinition(
 		},
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			if (context.minimal && !context.isError) {
+				text.setText(formatGrepMinimalResult(result as any, theme, context.showImages));
+				return text;
+			}
 			text.setText(formatGrepResult(result as any, options, theme, context.showImages));
 			return text;
 		},

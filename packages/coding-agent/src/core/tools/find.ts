@@ -32,6 +32,7 @@ const DEFAULT_LIMIT = 1000;
 export interface FindToolDetails {
 	truncation?: TruncationResult;
 	resultLimitReached?: number;
+	resultCount?: number;
 }
 
 /**
@@ -74,6 +75,26 @@ function formatFindCall(
 		text += theme.fg("toolOutput", ` (limit ${limit})`);
 	}
 	return text;
+}
+
+function formatFindMinimalResult(
+	result: {
+		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		details?: FindToolDetails;
+	},
+	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
+	showImages: boolean,
+): string {
+	const output = getTextOutput(result, showImages).trim();
+	if (!output) return "";
+	if (output === "No files found matching pattern") return theme.fg("muted", " → no files");
+	const count =
+		result.details?.resultCount ??
+		output
+			.replace(/\n\n\[[\s\S]*\]$/, "")
+			.split("\n")
+			.filter(Boolean).length;
+	return count > 0 ? theme.fg("muted", ` → ${count} file${count === 1 ? "" : "s"}`) : "";
 }
 
 function formatFindResult(
@@ -191,7 +212,7 @@ export function createFindToolDefinition(
 							const rawOutput = relativized.join("\n");
 							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
 							let resultOutput = truncation.content;
-							const details: FindToolDetails = {};
+							const details: FindToolDetails = { resultCount: relativized.length };
 							const notices: string[] = [];
 							if (resultLimitReached) {
 								notices.push(`${effectiveLimit} results limit reached`);
@@ -319,7 +340,7 @@ export function createFindToolDefinition(
 							const rawOutput = relativized.join("\n");
 							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
 							let resultOutput = truncation.content;
-							const details: FindToolDetails = {};
+							const details: FindToolDetails = { resultCount: relativized.length };
 							const notices: string[] = [];
 							if (resultLimitReached) {
 								notices.push(
@@ -359,6 +380,10 @@ export function createFindToolDefinition(
 		},
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			if (context.minimal && !context.isError) {
+				text.setText(formatFindMinimalResult(result as any, theme, context.showImages));
+				return text;
+			}
 			text.setText(formatFindResult(result as any, options, theme, context.showImages));
 			return text;
 		},

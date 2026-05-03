@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added minimal tool output mode for collapsed tool calls, configurable via `/settings` and `app.tools.minimal.toggle`.
+
 ## [0.72.0] - 2026-05-01
 
 ### New Features

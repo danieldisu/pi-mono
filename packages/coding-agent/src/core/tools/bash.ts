@@ -417,15 +417,25 @@ export function createBashToolDefinition(
 		},
 		renderResult(result, options, _theme, context) {
 			const state = context.state;
-			if (state.startedAt !== undefined && options.isPartial && !state.interval) {
-				state.interval = setInterval(() => context.invalidate(), 1000);
-			}
 			if (!options.isPartial || context.isError) {
 				state.endedAt ??= Date.now();
 				if (state.interval) {
 					clearInterval(state.interval);
 					state.interval = undefined;
 				}
+			}
+			if (context.minimal && !context.isError) {
+				if (state.interval) {
+					clearInterval(state.interval);
+					state.interval = undefined;
+				}
+				const component =
+					(context.lastComponent as BashResultRenderComponent | undefined) ?? new BashResultRenderComponent();
+				component.clear();
+				return component;
+			}
+			if (state.startedAt !== undefined && options.isPartial && !state.interval) {
+				state.interval = setInterval(() => context.invalidate(), 1000);
 			}
 			const component =
 				(context.lastComponent as BashResultRenderComponent | undefined) ?? new BashResultRenderComponent();

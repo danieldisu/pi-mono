@@ -262,6 +262,10 @@ export function createReadToolDefinition(
 		},
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			if (context.minimal && !context.isError) {
+				text.setText("");
+				return text;
+			}
 			text.setText(formatReadResult(context.args, result as any, options, theme, context.showImages));
 			return text;
 		},

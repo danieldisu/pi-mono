@@ -1,30 +1,29 @@
 /**
  * Minimal Mode Example - Demonstrates a "minimal" tool display mode
  *
- * This extension overrides built-in tools to provide custom rendering:
- * - Collapsed mode: Only shows the tool call (command/path), no output
- * - Expanded mode: Shows full output like the built-in renderers
- *
- * This demonstrates how a "minimal mode" could work, where ctrl+o cycles through:
- * - Standard: Shows truncated output (current default)
- * - Expanded: Shows full output (current expanded)
- * - Minimal: Shows only tool call, no output (this extension's collapsed mode)
+ * This extension overrides built-in tools to customize Pi's built-in minimal
+ * tool output mode:
+ * - Standard mode: Delegates to the built-in renderers
+ * - Minimal mode: Shows only the tool call (command/path) for collapsed tools
+ * - Expanded mode: Shows full output through the built-in renderers
  *
  * Usage:
  *   pi -e ./minimal-mode.ts
  *
- * Then use ctrl+o to toggle between minimal (collapsed) and full (expanded) views.
+ * Then use ctrl+alt+o (app.tools.minimal.toggle) to toggle minimal tool
+ * output, and ctrl+o to expand collapsed tools.
  */
 
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import {
-	createBashTool,
-	createEditTool,
-	createFindTool,
-	createGrepTool,
-	createLsTool,
-	createReadTool,
-	createWriteTool,
+	createBashToolDefinition,
+	createEditToolDefinition,
+	createFindToolDefinition,
+	createGrepToolDefinition,
+	createLsToolDefinition,
+	createReadToolDefinition,
+	createWriteToolDefinition,
+	type ToolRenderContext,
 } from "@mariozechner/pi-coding-agent";
 import { Text } from "@mariozechner/pi-tui";
 import { homedir } from "os";
@@ -45,13 +44,13 @@ const toolCache = new Map<string, ReturnType<typeof createBuiltInTools>>();
 
 function createBuiltInTools(cwd: string) {
 	return {
-		read: createReadTool(cwd),
-		bash: createBashTool(cwd),
-		edit: createEditTool(cwd),
-		write: createWriteTool(cwd),
-		find: createFindTool(cwd),
-		grep: createGrepTool(cwd),
-		ls: createLsTool(cwd),
+		read: createReadToolDefinition(cwd),
+		bash: createBashToolDefinition(cwd),
+		edit: createEditToolDefinition(cwd),
+		write: createWriteToolDefinition(cwd),
+		find: createFindToolDefinition(cwd),
+		grep: createGrepToolDefinition(cwd),
+		ls: createLsToolDefinition(cwd),
 	};
 }
 
@@ -62,6 +61,12 @@ function getBuiltInTools(cwd: string) {
 		toolCache.set(cwd, tools);
 	}
 	return tools;
+}
+
+function createStandardRenderContext<TState, TArgs>(
+	context: ToolRenderContext<TState, TArgs>,
+): ToolRenderContext<TState, TArgs> {
+	return { ...context, lastComponent: undefined, minimal: false };
 }
 
 export default function (pi: ExtensionAPI) {
@@ -77,10 +82,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.read.execute(toolCallId, params, signal, onUpdate);
+			return tools.read.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.read.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const path = shortenPath(args.path || "");
 			let pathDisplay = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
 
@@ -94,9 +105,20 @@ export default function (pi: ExtensionAPI) {
 			return new Text(`${theme.fg("toolTitle", theme.bold("read"))} ${pathDisplay}`, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.read.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.read.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
 			// Minimal mode: show nothing in collapsed state
-			if (!expanded) {
+			if (!options.expanded) {
 				return new Text("", 0, 0);
 			}
 
@@ -124,10 +146,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.bash.execute(toolCallId, params, signal, onUpdate);
+			return tools.bash.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.bash.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const command = args.command || "...";
 			const timeout = args.timeout as number | undefined;
 			const timeoutSuffix = timeout ? theme.fg("muted", ` (timeout ${timeout}s)`) : "";
@@ -135,9 +163,20 @@ export default function (pi: ExtensionAPI) {
 			return new Text(theme.fg("toolTitle", theme.bold(`$ ${command}`)) + timeoutSuffix, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.bash.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.bash.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
 			// Minimal mode: show nothing in collapsed state
-			if (!expanded) {
+			if (!options.expanded) {
 				return new Text("", 0, 0);
 			}
 
@@ -173,10 +212,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.write.execute(toolCallId, params, signal, onUpdate);
+			return tools.write.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.write.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const path = shortenPath(args.path || "");
 			const pathDisplay = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
 			const lineCount = args.content ? args.content.split("\n").length : 0;
@@ -185,9 +230,20 @@ export default function (pi: ExtensionAPI) {
 			return new Text(`${theme.fg("toolTitle", theme.bold("write"))} ${pathDisplay}${lineInfo}`, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.write.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.write.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
 			// Minimal mode: show nothing (file was written)
-			if (!expanded) {
+			if (!options.expanded) {
 				return new Text("", 0, 0);
 			}
 
@@ -215,19 +271,36 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.edit.execute(toolCallId, params, signal, onUpdate);
+			return tools.edit.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.edit.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const path = shortenPath(args.path || "");
 			const pathDisplay = path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
 
 			return new Text(`${theme.fg("toolTitle", theme.bold("edit"))} ${pathDisplay}`, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.edit.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.edit.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
 			// Minimal mode: show nothing in collapsed state
-			if (!expanded) {
+			if (!options.expanded) {
 				return new Text("", 0, 0);
 			}
 
@@ -260,10 +333,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.find.execute(toolCallId, params, signal, onUpdate);
+			return tools.find.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.find.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const pattern = args.pattern || "";
 			const path = shortenPath(args.path || ".");
 			const limit = args.limit;
@@ -277,8 +356,19 @@ export default function (pi: ExtensionAPI) {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
-			if (!expanded) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.find.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.find.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
+			if (!options.expanded) {
 				// Minimal: just show count
 				const textContent = result.content.find((c) => c.type === "text");
 				if (textContent?.type === "text") {
@@ -318,10 +408,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.grep.execute(toolCallId, params, signal, onUpdate);
+			return tools.grep.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.grep.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const pattern = args.pattern || "";
 			const path = shortenPath(args.path || ".");
 			const glob = args.glob;
@@ -339,8 +435,19 @@ export default function (pi: ExtensionAPI) {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
-			if (!expanded) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.grep.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.grep.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
+			if (!options.expanded) {
 				// Minimal: just show match count
 				const textContent = result.content.find((c) => c.type === "text");
 				if (textContent?.type === "text") {
@@ -380,10 +487,16 @@ export default function (pi: ExtensionAPI) {
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);
-			return tools.ls.execute(toolCallId, params, signal, onUpdate);
+			return tools.ls.execute(toolCallId, params, signal, onUpdate, ctx);
 		},
 
-		renderCall(args, theme, _context) {
+		renderCall(args, theme, context) {
+			if (!context.minimal) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.ls.renderCall?.(args, theme, createStandardRenderContext(context));
+				if (component) return component;
+			}
+
 			const path = shortenPath(args.path || ".");
 			const limit = args.limit;
 
@@ -395,8 +508,19 @@ export default function (pi: ExtensionAPI) {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
-			if (!expanded) {
+		renderResult(result, options, theme, context) {
+			if (!context.minimal || context.isError) {
+				const tools = getBuiltInTools(context.cwd);
+				const component = tools.ls.renderResult?.(
+					result as Parameters<NonNullable<typeof tools.ls.renderResult>>[0],
+					options,
+					theme,
+					createStandardRenderContext(context),
+				);
+				if (component) return component;
+			}
+
+			if (!options.expanded) {
 				// Minimal: just show entry count
 				const textContent = result.content.find((c) => c.type === "text");
 				if (textContent?.type === "text") {

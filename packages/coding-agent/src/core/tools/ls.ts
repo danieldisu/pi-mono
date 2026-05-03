@@ -22,6 +22,7 @@ const DEFAULT_LIMIT = 500;
 export interface LsToolDetails {
 	truncation?: TruncationResult;
 	entryLimitReached?: number;
+	entryCount?: number;
 }
 
 /**
@@ -61,6 +62,26 @@ function formatLsCall(
 		text += theme.fg("toolOutput", ` (limit ${limit})`);
 	}
 	return text;
+}
+
+function formatLsMinimalResult(
+	result: {
+		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		details?: LsToolDetails;
+	},
+	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
+	showImages: boolean,
+): string {
+	const output = getTextOutput(result, showImages).trim();
+	if (!output) return "";
+	if (output === "(empty directory)") return theme.fg("muted", " → empty");
+	const count =
+		result.details?.entryCount ??
+		output
+			.replace(/\n\n\[[\s\S]*\]$/, "")
+			.split("\n")
+			.filter(Boolean).length;
+	return count > 0 ? theme.fg("muted", ` → ${count} entr${count === 1 ? "y" : "ies"}`) : "";
 }
 
 function formatLsResult(
@@ -185,7 +206,7 @@ export function createLsToolDefinition(
 						// Apply byte truncation. There is no separate line limit because entry count is already capped.
 						const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
 						let output = truncation.content;
-						const details: LsToolDetails = {};
+						const details: LsToolDetails = { entryCount: results.length };
 						// Build actionable notices for truncation and entry limits.
 						const notices: string[] = [];
 						if (entryLimitReached) {
@@ -218,6 +239,10 @@ export function createLsToolDefinition(
 		},
 		renderResult(result, options, theme, context) {
 			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			if (context.minimal && !context.isError) {
+				text.setText(formatLsMinimalResult(result as any, theme, context.showImages));
+				return text;
+			}
 			text.setText(formatLsResult(result as any, options, theme, context.showImages));
 			return text;
 		},

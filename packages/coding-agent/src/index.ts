@@ -119,6 +119,7 @@ export type {
 	ToolDefinition,
 	ToolExecutionMode,
 	ToolInfo,
+	ToolRenderContext,
 	ToolRenderResultOptions,
 	ToolResultEvent,
 	TurnEndEvent,

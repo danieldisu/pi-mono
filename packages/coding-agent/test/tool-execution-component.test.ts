@@ -1,7 +1,7 @@
 import { Text, type TUI } from "@mariozechner/pi-tui";
 import stripAnsi from "strip-ansi";
 import { Type } from "typebox";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { ToolDefinition } from "../src/core/extensions/types.js";
 import { type BashOperations, createBashToolDefinition } from "../src/core/tools/bash.js";
 import { createReadTool, createReadToolDefinition } from "../src/core/tools/read.js";
@@ -291,6 +291,136 @@ describe("ToolExecutionComponent parity", () => {
 		const rendered = stripAnsi(component.render(120).join("\n"));
 		expect(rendered).toContain("custom_tool");
 		expect(rendered).toContain("done");
+	});
+
+	test("hides custom fallback non-error results in minimal mode", () => {
+		const component = new ToolExecutionComponent(
+			"custom_tool",
+			"tool-6b",
+			{ foo: "bar" },
+			{ minimalToolOutput: true },
+			createBaseToolDefinition(),
+			createFakeTui(),
+			process.cwd(),
+		);
+		component.updateResult({ content: [{ type: "text", text: "done" }], details: {}, isError: false }, false);
+		const rendered = stripAnsi(component.render(120).join("\n"));
+		expect(rendered).toContain("custom_tool");
+		expect(rendered).not.toContain("done");
+	});
+
+	test("preserves custom fallback error results in minimal mode", () => {
+		const component = new ToolExecutionComponent(
+			"custom_tool",
+			"tool-6c",
+			{ foo: "bar" },
+			{ minimalToolOutput: true },
+			createBaseToolDefinition(),
+			createFakeTui(),
+			process.cwd(),
+		);
+		component.updateResult({ content: [{ type: "text", text: "failed" }], details: {}, isError: true }, false);
+		const rendered = stripAnsi(component.render(120).join("\n"));
+		expect(rendered).toContain("custom_tool");
+		expect(rendered).toContain("failed");
+	});
+
+	test("preserves bash completion duration while minimal output is active", () => {
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(0);
+			const component = new ToolExecutionComponent(
+				"bash",
+				"tool-bash-minimal-duration",
+				{ command: "echo hi" },
+				{ minimalToolOutput: true },
+				undefined,
+				createFakeTui(),
+				process.cwd(),
+			);
+			component.markExecutionStarted();
+
+			vi.setSystemTime(1000);
+			component.updateResult({ content: [{ type: "text", text: "hi" }], details: undefined, isError: false }, false);
+
+			vi.setSystemTime(61_000);
+			component.setMinimalToolOutput(false);
+			const rendered = stripAnsi(component.render(120).join("\n"));
+			expect(rendered).toContain("Took 1.0s");
+			expect(rendered).not.toContain("Took 61.0s");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test("uses structured counts for minimal find, grep, and ls summaries", () => {
+		const findComponent = new ToolExecutionComponent(
+			"find",
+			"tool-find-minimal-count",
+			{ pattern: "*.ts" },
+			{ minimalToolOutput: true },
+			undefined,
+			createFakeTui(),
+			process.cwd(),
+		);
+		findComponent.updateResult(
+			{
+				content: [{ type: "text", text: "one.ts\n\n[2 results limit reached]" }],
+				details: { resultCount: 1, resultLimitReached: 2 },
+				isError: false,
+			},
+			false,
+		);
+		const findRendered = stripAnsi(findComponent.render(120).join("\n"));
+		expect(findRendered).toContain("→ 1 file");
+		expect(findRendered).not.toContain("→ 2 files");
+
+		const grepComponent = new ToolExecutionComponent(
+			"grep",
+			"tool-grep-minimal-count",
+			{ pattern: "match" },
+			{ minimalToolOutput: true },
+			undefined,
+			createFakeTui(),
+			process.cwd(),
+		);
+		grepComponent.updateResult(
+			{
+				content: [
+					{
+						type: "text",
+						text: "file.ts-1- before\nfile.ts:2: match\nfile.ts-3- after\n\n[1 matches limit reached]",
+					},
+				],
+				details: { matchCount: 1, matchLimitReached: 1 },
+				isError: false,
+			},
+			false,
+		);
+		const grepRendered = stripAnsi(grepComponent.render(120).join("\n"));
+		expect(grepRendered).toContain("→ 1 match");
+		expect(grepRendered).not.toContain("→ 4 matches");
+
+		const lsComponent = new ToolExecutionComponent(
+			"ls",
+			"tool-ls-minimal-count",
+			{},
+			{ minimalToolOutput: true },
+			undefined,
+			createFakeTui(),
+			process.cwd(),
+		);
+		lsComponent.updateResult(
+			{
+				content: [{ type: "text", text: "one.ts\n\n[2 entries limit reached]" }],
+				details: { entryCount: 1, entryLimitReached: 2 },
+				isError: false,
+			},
+			false,
+		);
+		const lsRendered = stripAnsi(lsComponent.render(120).join("\n"));
+		expect(lsRendered).toContain("→ 1 entry");
+		expect(lsRendered).not.toContain("→ 2 entries");
 	});
 
 	test("trims trailing blank display lines from write previews", () => {
